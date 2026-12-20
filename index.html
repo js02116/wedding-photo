@@ -39,6 +39,8 @@
   .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .tile.busy img { opacity: .35; }
   .tile.busy::after { content: ""; position: absolute; inset: 0; margin: auto; width: 26px; height: 26px; border: 2px solid var(--pale); border-top-color: var(--deep); border-radius: 50%; animation: spin 1s linear infinite; }
+  .tile .play { position: absolute; left: 8px; bottom: 8px; width: 0; height: 0; border: 8px solid transparent; border-left: 13px solid #fff; border-right: 0; filter: drop-shadow(0 0 3px rgb(0 0 0 / .7)); }
+  .tile .pct { position: absolute; left: 0; right: 0; bottom: 6px; color: var(--ink); }
   .tile.failed img { opacity: .2; }
   .tile.failed span { position: relative; color: #b3261e; }
   @keyframes spin { to { transform: rotate(1turn); } }
@@ -60,7 +62,7 @@
     <header>
       <p class="eyebrow">PHOTO SHARING</p>
       <h1>함께 담아 주세요</h1>
-      <p class="lead">예식 중 찍으신 사진을 공유해 주시면<br>소중한 추억으로 오래 간직하겠습니다.</p>
+      <p class="lead">예식 중 찍으신 사진과 영상을 공유해 주시면<br>소중한 추억으로 오래 간직하겠습니다.</p>
     </header>
     <form id="form" novalidate>
       <label for="name">이름</label>
@@ -70,7 +72,7 @@
       <p class="error" id="error" role="alert" hidden></p>
       <button class="main" id="enter">사진 올리러 가기</button>
     </form>
-    <p class="note">올리신 사진은 다른 하객에게 보이지 않아요.<br>번호는 내 사진을 바꾸거나 지울 때 필요해요.</p>
+    <p class="note">올리신 사진과 영상은 다른 하객에게 보이지 않아요.<br>번호는 올린 것을 바꾸거나 지울 때 필요해요.</p>
   </section>
 
   <section id="album" hidden>
@@ -78,18 +80,18 @@
       <p class="eyebrow">PHOTO SHARING</p>
       <h1 id="hello"></h1>
     </header>
-    <button class="main" id="add">사진 고르기</button>
+    <button class="main" id="add">사진·영상 고르기</button>
     <p class="status" id="status" role="status"></p>
     <ul class="grid" id="grid"></ul>
     <button class="text" id="logout">다른 이름으로 들어가기</button>
   </section>
 
-  <input type="file" id="files" accept="image/*" multiple hidden>
-  <input type="file" id="swap" accept="image/*" hidden>
+  <input type="file" id="files" accept="image/*,video/*" multiple hidden>
+  <input type="file" id="swap" accept="image/*,video/*" hidden>
 </main>
 
 <dialog id="sheet" aria-labelledby="ask">
-  <img id="big" alt="선택한 사진">
+  <img id="big" alt="선택한 파일">
   <p id="ask"></p>
   <div class="row" id="choices">
     <button class="main" id="doSwap">바꾸기</button>
@@ -106,7 +108,9 @@
 (function () {
   // 사진을 드라이브에 저장하는 Apps Script 주소
   var API = 'https://script.google.com/macros/s/AKfycbzQD9WGYpW1iYXdWIxp2NeNgYBM9-F_zqbfa40WIpJ1EmtzEHdp07f4cWQoqrjR2npa7Q/exec';
-  var MAX_MB = 25;
+  var SMALL_MB = 25;                 // 이보다 크거나 동영상이면 드라이브로 바로 나눠 올립니다
+  var MAX_GB = 2;
+  var CHUNK = 8 * 1024 * 1024;
   var PARALLEL = 2;
 
   var $ = function (id) { return document.getElementById(id); };
@@ -167,7 +171,7 @@
     session++; notice = '';
     $('hello').textContent = name + ' 님의 사진';
     tiles = []; queue = []; $('grid').textContent = '';
-    photos.forEach(function (p) { addTile({ id: p.id, state: 'done' }, false); });
+    photos.forEach(function (p) { addTile({ id: p.id, video: p.v, state: 'done' }, false); });
     $('login').hidden = true; $('album').hidden = false;
     window.scrollTo(0, 0);
     updateStatus();
@@ -214,13 +218,21 @@
     t.btn.textContent = '';
     t.btn.className = 'tile' + (t.state === 'busy' ? ' busy' : t.state === 'failed' ? ' failed' : '');
     t.btn.disabled = t.state === 'busy';
-    t.btn.setAttribute('aria-label', t.state === 'busy' ? '저장하는 중' : t.state === 'failed' ? '올리지 못한 사진, 다시 시도' : '사진 바꾸기 또는 삭제');
+    t.btn.setAttribute('aria-label', t.state === 'busy' ? '저장하는 중' : t.state === 'failed' ? '올리지 못한 파일, 다시 시도' : (t.video ? '영상' : '사진') + ' 바꾸기 또는 삭제');
     if (t.src) {
       var img = new Image(); img.alt = ''; img.src = t.src;
       t.btn.appendChild(img);
     }
-    var text = t.state === 'failed' ? '다시 시도' : t.state === 'done' && !t.src ? '저장된 사진' : '';
-    if (text) { var s = document.createElement('span'); s.textContent = text; t.btn.appendChild(s); }
+    var text = t.state === 'failed' ? '다시 시도' : t.state === 'done' && !t.src ? (t.video ? '저장된 영상' : '저장된 사진') : '';
+    if (text) addSpan(t, '', text);
+    if (t.video && t.state === 'done') addSpan(t, 'play', '');
+    t.pct = t.state === 'busy' ? addSpan(t, 'pct', '') : null;
+  }
+
+  function addSpan(t, cls, text) {
+    var s = document.createElement('span');
+    s.className = cls; s.textContent = text; t.btn.appendChild(s);
+    return s;
   }
 
   function dropPreview(t) { if (t.src && t.src.slice(0, 5) === 'blob:') URL.revokeObjectURL(t.src); t.src = null; }
@@ -237,13 +249,13 @@
     var failed = tiles.filter(function (t) { return t.state === 'failed'; }).length;
     var done = tiles.filter(function (t) { return t.state === 'done'; }).length;
     $('logout').disabled = busy > 0;
-    $('add').textContent = tiles.length ? '사진 더 올리기' : '사진 고르기';
+    $('add').textContent = tiles.length ? '더 올리기' : '사진·영상 고르기';
     $('status').textContent =
-      busy ? busy + '장 올리는 중이에요. 화면을 닫지 말아 주세요.' :
-      failed ? failed + '장을 올리지 못했어요. 사진을 눌러 다시 시도해 주세요.' :
+      busy ? busy + '개 올리는 중이에요. 화면을 닫지 말아 주세요.' :
+      failed ? failed + '개를 올리지 못했어요. 눌러서 다시 시도해 주세요.' :
       notice ? notice :
-      done ? done + '장 저장됨. 사진을 누르면 바꾸거나 지울 수 있어요.' :
-      '아직 올린 사진이 없어요. 전에 올리셨다면 이름과 번호를 확인해 주세요.';
+      done ? done + '개 저장됨. 누르면 바꾸거나 지울 수 있어요.' :
+      '아직 올린 것이 없어요. 전에 올리셨다면 이름과 번호를 확인해 주세요.';
   }
 
   /* ---------- 올리기 ---------- */
@@ -251,7 +263,7 @@
     return new Promise(function (ok, no) {
       var fr = new FileReader();
       fr.onload = function () { ok(String(fr.result).split(',')[1] || ''); };
-      fr.onerror = function () { no(new Error('사진 파일을 읽을 수 없어요.')); };
+      fr.onerror = function () { no(new Error('파일을 읽을 수 없어요.')); };
       fr.readAsDataURL(file);
     });
   }
@@ -259,16 +271,101 @@
   // 휴대폰 메모리를 아끼려고 화면에는 작은 미리보기만 씁니다. 원본은 그대로 전송됩니다.
   async function preview(file) {
     try {
+      if (isVideo(file)) return await videoPreview(file);
       var bmp = await createImageBitmap(file);
-      var k = Math.min(1, 600 / Math.max(bmp.width, bmp.height));
-      var c = document.createElement('canvas');
-      c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
-      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      var url = await shrink(bmp, bmp.width, bmp.height);
       bmp.close();
-      var b = await new Promise(function (r) { c.toBlob(r, 'image/jpeg', .8); });
-      return b && URL.createObjectURL(b);
+      return url;
     } catch (e) { return null; }
   }
+
+  async function shrink(source, w, h) {
+    var k = Math.min(1, 600 / Math.max(w, h));
+    var c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
+    var b = await new Promise(function (r) { c.toBlob(r, 'image/jpeg', .8); });
+    return b && URL.createObjectURL(b);
+  }
+
+  async function videoPreview(file) {
+    var v = document.createElement('video'), url = URL.createObjectURL(file);
+    v.muted = true; v.playsInline = true; v.preload = 'auto';
+    try {
+      await Promise.race([
+        new Promise(function (ok, no) {
+          v.onerror = no;
+          v.onloadeddata = function () { v.onseeked = ok; v.currentTime = Math.min(.5, (v.duration || 1) / 2); };
+          v.src = url; v.load();
+        }),
+        wait(4000).then(function () { throw new Error('미리보기 시간 초과'); })
+      ]);
+      return await shrink(v, v.videoWidth, v.videoHeight);
+    } finally { v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); }
+  }
+
+  function isVideo(f) { return /^video\//.test(f.type) || (!f.type && /\.(mp4|mov|m4v|3gp|webm|mkv|avi)$/i.test(f.name)); }
+  function isBig(f) { return isVideo(f) || f.size > SMALL_MB * 1024 * 1024; }
+
+  /* 큰 파일: 드라이브로 바로, 조각으로 나눠서 올립니다. 끊기면 받은 곳부터 이어서 보냅니다. */
+  function put(url, body, range, onProgress) {
+    return new Promise(function (ok, no) {
+      var x = new XMLHttpRequest();
+      x.open('PUT', url);
+      x.setRequestHeader('Content-Range', range);
+      x.timeout = 300000;
+      if (body) x.upload.onprogress = function (e) { onProgress(e.loaded); };
+      x.onload = function () { ok(x); };
+      x.onerror = x.ontimeout = no;
+      x.send(body);
+    });
+  }
+
+  async function sendBig(t, s) {
+    var f = t.file, pos = 0, fails = 0, ask = !!t.url;
+    while (!t.doneId) {
+      if (s !== session) return null;
+      if (!t.url) {
+        t.url = (await call('start', { name: f.name, type: f.type, size: f.size, origin: location.origin, replaceId: t.replaceId })).url;
+        pos = 0; ask = false;
+      }
+      var x = null, end = Math.min(pos + CHUNK, f.size);
+      try {
+        x = ask
+          ? await put(t.url, null, 'bytes */' + f.size)
+          : await put(t.url, f.slice(pos, end), 'bytes ' + pos + '-' + (end - 1) + '/' + f.size, function (n) { showPct(t, (pos + n) / f.size); });
+      } catch (e) { /* 연결 끊김 */ }
+      if (x && (x.status === 200 || x.status === 201)) { t.doneId = JSON.parse(x.responseText).id; break; }
+      if (x && x.status === 308) {
+        var got = /-(\d+)$/.exec(x.getResponseHeader('Range') || '');
+        var next = got ? Number(got[1]) + 1 : ask ? 0 : end;
+        if (next > pos) fails = 0;
+        pos = next; ask = false;
+        showPct(t, pos / f.size);
+        continue;
+      }
+      if (++fails > 6) { var err = new Error('연결이 원활하지 않아요. 다시 시도해 주세요.'); err.code = 'network'; throw err; }
+      if (x && (x.status === 404 || x.status === 410)) t.url = null;   // 만료된 주소: 처음부터 다시
+      ask = true;
+      await wait(Math.min(1500 * fails, 8000));
+    }
+    return call('finish', { id: t.doneId, replaceId: t.replaceId }, 4);
+  }
+
+  function showPct(t, part) { if (t.pct) t.pct.textContent = Math.min(99, Math.floor(part * 100)) + '%'; }
+
+  // 올리는 동안 휴대폰 화면이 꺼지지 않게 합니다 (지원하는 기기만).
+  var lock = null;
+  async function keepAwake() {
+    var busy = tiles.some(function (t) { return t.state === 'busy'; });
+    try {
+      if (busy && !lock && navigator.wakeLock && !document.hidden) {
+        lock = await navigator.wakeLock.request('screen');
+        lock.addEventListener('release', function () { lock = null; });
+      } else if (!busy && lock) { await lock.release(); }
+    } catch (e) { lock = null; }
+  }
+  document.addEventListener('visibilitychange', keepAwake);
 
   function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2); }
 
@@ -290,41 +387,44 @@
       shown = await preview(t.file);
       if (s !== session) return;
       if (shown && !t.replaceId) { dropPreview(t); t.src = shown; draw(t); }
-      var r = await call('upload', { data: await readBase64(t.file), uploadId: t.uploadId, replaceId: t.replaceId }, 4);
+      var r = isBig(t.file)
+        ? await sendBig(t, s)
+        : await call('upload', { data: await readBase64(t.file), uploadId: t.uploadId, replaceId: t.replaceId }, 4);
       if (s !== session) return;
-      if (t.replaceId) { dropPreview(t); t.src = shown; extra = '사진을 바꿨어요.'; }
-      t.id = r.id; t.state = 'done'; t.file = t.replaceId = null;
+      if (t.replaceId) { dropPreview(t); t.src = shown; extra = '바꿨어요.'; }
+      t.id = r.id; t.video = isVideo(t.file); t.state = 'done'; t.file = t.replaceId = t.url = t.doneId = null;
     } catch (err) {
       if (s !== session) return;
       if (err.code === 'expired') return leave(err.message);
       extra = err.message;
-      if (t.replaceId) { t.state = 'done'; t.file = t.replaceId = null; extra = '사진을 바꾸지 못했어요. ' + err.message; }
+      if (t.replaceId) { t.state = 'done'; t.file = t.replaceId = t.url = t.doneId = null; extra = '바꾸지 못했어요. ' + err.message; }
       else if (err.code === 'network' || err.code === 'server') { t.state = 'failed'; extra = ''; }
       else { extra = '올리지 못한 파일이 있어요. ' + err.message; tiles.splice(tiles.indexOf(t), 1); t.li.remove(); dropPreview(t); }
     }
     if (t.li.isConnected) draw(t);
     updateStatus(extra);
+    keepAwake();
   }
 
-  function tooBig(file) { return file.size > MAX_MB * 1024 * 1024; }
+  function tooBig(file) { return file.size > MAX_GB * 1024 * 1024 * 1024; }
 
   $('add').addEventListener('click', function () { $('files').click(); });
   $('files').addEventListener('change', function () {
     var all = Array.from(this.files); this.value = '';
-    var good = all.filter(function (f) { return !tooBig(f) && !/^video\//.test(f.type); });
+    var good = all.filter(function (f) { return !tooBig(f); });
     good.forEach(function (f) {
-      var t = { file: f, uploadId: newId(), state: 'busy' };
+      var t = { file: f, video: isVideo(f), uploadId: newId(), state: 'busy' };
       addTile(t, true); queue.push(t);
     });
     notice = good.length < all.length
-      ? (all.length - good.length) + '개는 올리지 않았어요. ' + MAX_MB + 'MB 이하의 사진만 올릴 수 있어요.' : '';
-    updateStatus(); pump();
+      ? (all.length - good.length) + '개는 올리지 않았어요. 파일 하나는 ' + MAX_GB + 'GB까지 올릴 수 있어요.' : '';
+    updateStatus(); pump(); keepAwake();
   });
 
   /* ---------- 바꾸기 / 삭제 ---------- */
   function askDelete(on) {
     $('choices').hidden = on; $('confirm').hidden = !on; $('close').hidden = on;
-    $('ask').textContent = on ? '이 사진을 삭제할까요?' : '이 사진을 어떻게 할까요?';
+    $('ask').textContent = on ? '삭제할까요?' : current.video ? '이 영상을 어떻게 할까요?' : '이 사진을 어떻게 할까요?';
   }
   function openSheet(t) {
     current = t; askDelete(false);
@@ -340,13 +440,13 @@
     var f = this.files[0]; this.value = '';
     $('sheet').close();
     if (!f || !current) return;
-    if (tooBig(f)) { updateStatus(MAX_MB + 'MB 이하의 사진만 올려 주세요.'); return; }
+    if (tooBig(f)) { updateStatus('파일 하나는 ' + MAX_GB + 'GB까지 올릴 수 있어요.'); return; }
     current.file = f; current.replaceId = current.id; current.uploadId = newId();
-    enqueue(current);
+    enqueue(current); keepAwake();
   });
 
   $('reallyDelete').addEventListener('click', async function () {
-    var t = current, s = session, extra = '사진을 삭제했어요.';
+    var t = current, s = session, extra = '삭제했어요.';
     $('sheet').close();
     t.state = 'busy'; draw(t);
     $('logout').disabled = true; $('status').textContent = '삭제하는 중이에요.';
@@ -355,7 +455,7 @@
     } catch (err) {
       if (s !== session) return;
       if (err.code === 'expired') return leave(err.message);
-      // 'not_found'는 이미 지워진 사진입니다.
+      // 'not_found'는 이미 지워진 파일입니다.
       if (err.code !== 'not_found') { t.state = 'done'; draw(t); updateStatus('삭제하지 못했어요. ' + err.message); return; }
     }
     if (s !== session) return;
