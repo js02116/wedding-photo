@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>함께 담아 주세요</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+  :root { color-scheme: light; --pink: #e38d93; --deep: #bd5a62; --pale: #f2c6c9; --wash: #fdf5f5; --ink: #2b2727; --gray: #6f6868; --line: #dcd5d5; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: #fff; color: var(--ink); font: 16px/1.8 "Gowun Dodum", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; word-break: keep-all; -webkit-text-size-adjust: 100%; }
+  main { max-width: 440px; margin: 0 auto; padding: 56px 24px 64px; }
+  header { text-align: center; }
+  .eyebrow { margin: 0; color: var(--pink); font-size: 13px; letter-spacing: .28em; text-indent: .28em; }
+  h1 { margin: 10px 0 0; font-size: 24px; font-weight: 400; line-height: 1.5; color: var(--gray); overflow-wrap: anywhere; }
+  .lead { margin: 24px 0 0; }
+  form { margin-top: 40px; }
+  label { display: block; margin-top: 20px; font-size: 14px; color: var(--gray); }
+  input[type=text] { display: block; width: 100%; height: 52px; padding: 0 2px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--ink); font: inherit; font-size: 18px; }
+  input[type=text]:focus { outline: 0; border-bottom: 2px solid var(--pink); }
+  #pin { letter-spacing: .3em; }
+  button { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
+  button:focus-visible { outline: 2px solid var(--deep); outline-offset: 3px; }
+  button:disabled { opacity: .5; cursor: default; }
+  .main { display: block; width: 100%; min-height: 52px; border: 1px solid var(--pink); color: var(--deep); font-weight: 700; }
+  .main:active { background: var(--wash); }
+  form .main { margin-top: 32px; }
+  .error { margin: 14px 0 0; color: #b3261e; font-size: 14px; }
+  .note { margin: 24px 0 0; font-size: 14px; color: var(--gray); text-align: center; }
+  #album .main { margin-top: 32px; }
+  .status { min-height: 26px; margin: 14px 0; font-size: 14px; color: var(--gray); text-align: center; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .tile { position: relative; display: block; width: 100%; aspect-ratio: 1; overflow: hidden; background: var(--wash); color: var(--gray); font-size: 13px; line-height: 1.5; }
+  .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .tile.busy img { opacity: .35; }
+  .tile.busy::after { content: ""; position: absolute; inset: 0; margin: auto; width: 26px; height: 26px; border: 2px solid var(--pale); border-top-color: var(--deep); border-radius: 50%; animation: spin 1s linear infinite; }
+  .tile.failed img { opacity: .2; }
+  .tile.failed span { position: relative; color: #b3261e; }
+  @keyframes spin { to { transform: rotate(1turn); } }
+  @media (prefers-reduced-motion: reduce) { .tile.busy::after { animation-duration: 4s; } }
+  .text { display: block; min-height: 44px; margin: 24px auto 0; padding: 0 12px; font-size: 14px; color: var(--gray); text-decoration: underline; text-underline-offset: 4px; }
+  dialog { width: min(340px, calc(100vw - 40px)); padding: 20px; border: 0; background: #fff; color: var(--ink); }
+  dialog::backdrop { background: rgb(43 39 39 / .55); }
+  dialog img { display: block; width: 100%; max-height: 46vh; object-fit: contain; background: var(--wash); }
+  dialog p { margin: 14px 0 0; text-align: center; }
+  .row { display: flex; gap: 8px; margin-top: 16px; }
+  .row .main { flex: 1; min-height: 48px; }
+  .row .solid { background: var(--deep); border-color: var(--deep); color: #fff; }
+  dialog .text { margin: 8px auto -8px; }
+</style>
+</head>
+<body>
+<main>
+  <section id="login">
+    <header>
+      <p class="eyebrow">PHOTO SHARING</p>
+      <h1>함께 담아 주세요</h1>
+      <p class="lead">예식 중 찍으신 사진을 공유해 주시면<br>소중한 추억으로 오래 간직하겠습니다.</p>
+    </header>
+    <form id="form" novalidate>
+      <label for="name">이름</label>
+      <input id="name" type="text" maxlength="20" autocomplete="name" enterkeyhint="next">
+      <label for="pin">휴대폰 번호 뒤 4자리</label>
+      <input id="pin" type="text" inputmode="numeric" maxlength="4" autocomplete="off" enterkeyhint="go">
+      <p class="error" id="error" role="alert" hidden></p>
+      <button class="main" id="enter">사진 올리러 가기</button>
+    </form>
+    <p class="note">올리신 사진은 다른 하객에게 보이지 않아요.<br>번호는 내 사진을 바꾸거나 지울 때 필요해요.</p>
+  </section>
+
+  <section id="album" hidden>
+    <header>
+      <p class="eyebrow">PHOTO SHARING</p>
+      <h1 id="hello"></h1>
+    </header>
+    <button class="main" id="add">사진 고르기</button>
+    <p class="status" id="status" role="status"></p>
+    <ul class="grid" id="grid"></ul>
+    <button class="text" id="logout">다른 이름으로 들어가기</button>
+  </section>
+
+  <input type="file" id="files" accept="image/*" multiple hidden>
+  <input type="file" id="swap" accept="image/*" hidden>
+</main>
+
+<dialog id="sheet" aria-labelledby="ask">
+  <img id="big" alt="선택한 사진">
+  <p id="ask"></p>
+  <div class="row" id="choices">
+    <button class="main" id="doSwap">바꾸기</button>
+    <button class="main" id="doDelete">삭제</button>
+  </div>
+  <div class="row" id="confirm" hidden>
+    <button class="main" id="keep">취소</button>
+    <button class="main solid" id="reallyDelete">삭제하기</button>
+  </div>
+  <button class="text" id="close">닫기</button>
+</dialog>
+
+<script>
+(function () {
+  // 사진을 드라이브에 저장하는 Apps Script 주소
+  var API = 'https://script.google.com/macros/s/AKfycbzQD9WGYpW1iYXdWIxp2NeNgYBM9-F_zqbfa40WIpJ1EmtzEHdp07f4cWQoqrjR2npa7Q/exec';
+  var MAX_MB = 25;
+  var PARALLEL = 2;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var token = '', tiles = [], queue = [], running = 0, current = null;
+  var session = 0;
+  var notice = '';   // 올리기가 모두 끝난 뒤 보여줄 안내
+
+  /* ---------- 통신 ---------- */
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  async function call(action, data, tries) {
+    tries = tries || 3;
+    for (var i = 1; ; i++) {
+      var res = null;
+      try {
+        // text/plain 으로 보내야 Apps Script가 브라우저 요청을 받습니다.
+        var r = await fetch(API, {
+          method: 'POST', credentials: 'omit',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(Object.assign({ action: action, token: token }, data))
+        });
+        res = JSON.parse(await r.text());
+      } catch (e) { /* 연결 끊김 또는 접속 폭주: 잠시 뒤 다시 시도 */ }
+      if (res && res.ok) return res;
+      if (i >= tries || (res && res.code !== 'server')) {
+        var err = new Error(res ? res.message : '연결이 원활하지 않아요. 다시 시도해 주세요.');
+        err.code = res ? res.code : 'network';
+        throw err;
+      }
+      await wait(1200 * i + Math.random() * 1500);
+    }
+  }
+
+  /* ---------- 입장 ---------- */
+  function showError(msg) { $('error').textContent = msg; $('error').hidden = !msg; }
+
+  $('pin').addEventListener('input', function () { this.value = this.value.replace(/\D/g, '').slice(0, 4); });
+
+  $('form').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var name = $('name').value.trim(), pin = $('pin').value;
+    if (!name) { showError('이름을 입력해 주세요.'); $('name').focus(); return; }
+    if (!/^\d{4}$/.test(pin)) { showError('휴대폰 번호 뒤 4자리를 입력해 주세요.'); $('pin').focus(); return; }
+    showError('');
+    $('enter').disabled = true; $('enter').textContent = '확인하는 중';
+    try {
+      var r = await call('login', { name: name, pin: pin });
+      token = r.token;
+      var photos = (await call('list')).photos;
+      openAlbum(r.name, photos);
+    } catch (err) {
+      showError(err.message);
+    }
+    $('enter').disabled = false; $('enter').textContent = '사진 올리러 가기';
+  });
+
+  function openAlbum(name, photos) {
+    session++; notice = '';
+    $('hello').textContent = name + ' 님의 사진';
+    tiles = []; queue = []; $('grid').textContent = '';
+    photos.forEach(function (p) { addTile({ id: p.id, state: 'done' }, false); });
+    $('login').hidden = true; $('album').hidden = false;
+    window.scrollTo(0, 0);
+    updateStatus();
+    loadThumbs(session);
+  }
+
+  function leave(msg) {
+    session++;
+    token = ''; tiles.forEach(dropPreview); tiles = []; queue = [];
+    $('grid').textContent = ''; $('pin').value = '';
+    if ($('sheet').open) $('sheet').close();
+    $('album').hidden = true; $('login').hidden = false;
+    showError(msg || '');
+  }
+  $('logout').addEventListener('click', function () { leave(); });
+
+  async function loadThumbs(s) {
+    var todo = tiles.filter(function (t) { return t.id && !t.src; });
+    for (var i = 0; i < todo.length; i += 12) {
+      var part = todo.slice(i, i + 12);
+      try {
+        var r = await call('thumbs', { ids: part.map(function (t) { return t.id; }) });
+        if (s !== session) return;
+        part.forEach(function (t) { if (!t.src && r.thumbs[t.id]) { t.src = r.thumbs[t.id]; draw(t); } });
+      } catch (err) {
+        if (s !== session) return;
+        if (err.code === 'expired') return leave(err.message);
+      }
+    }
+  }
+
+  /* ---------- 사진 칸 ---------- */
+  function addTile(t, first) {
+    t.li = document.createElement('li');
+    t.btn = document.createElement('button');
+    t.btn.className = 'tile';
+    t.btn.addEventListener('click', function () { tapTile(t); });
+    t.li.appendChild(t.btn);
+    if (first) { tiles.unshift(t); $('grid').prepend(t.li); } else { tiles.push(t); $('grid').append(t.li); }
+    draw(t);
+  }
+
+  function draw(t) {
+    t.btn.textContent = '';
+    t.btn.className = 'tile' + (t.state === 'busy' ? ' busy' : t.state === 'failed' ? ' failed' : '');
+    t.btn.disabled = t.state === 'busy';
+    t.btn.setAttribute('aria-label', t.state === 'busy' ? '저장하는 중' : t.state === 'failed' ? '올리지 못한 사진, 다시 시도' : '사진 바꾸기 또는 삭제');
+    if (t.src) {
+      var img = new Image(); img.alt = ''; img.src = t.src;
+      t.btn.appendChild(img);
+    }
+    var text = t.state === 'failed' ? '다시 시도' : t.state === 'done' && !t.src ? '저장된 사진' : '';
+    if (text) { var s = document.createElement('span'); s.textContent = text; t.btn.appendChild(s); }
+  }
+
+  function dropPreview(t) { if (t.src && t.src.slice(0, 5) === 'blob:') URL.revokeObjectURL(t.src); t.src = null; }
+
+  function tapTile(t) {
+    notice = '';
+    if (t.state === 'failed') { enqueue(t); return; }
+    if (t.state === 'done') openSheet(t);
+  }
+
+  function updateStatus(extra) {
+    if (extra) notice = extra;
+    var busy = tiles.filter(function (t) { return t.state === 'busy'; }).length;
+    var failed = tiles.filter(function (t) { return t.state === 'failed'; }).length;
+    var done = tiles.filter(function (t) { return t.state === 'done'; }).length;
+    $('logout').disabled = busy > 0;
+    $('add').textContent = tiles.length ? '사진 더 올리기' : '사진 고르기';
+    $('status').textContent =
+      busy ? busy + '장 올리는 중이에요. 화면을 닫지 말아 주세요.' :
+      failed ? failed + '장을 올리지 못했어요. 사진을 눌러 다시 시도해 주세요.' :
+      notice ? notice :
+      done ? done + '장 저장됨. 사진을 누르면 바꾸거나 지울 수 있어요.' :
+      '아직 올린 사진이 없어요. 전에 올리셨다면 이름과 번호를 확인해 주세요.';
+  }
+
+  /* ---------- 올리기 ---------- */
+  function readBase64(file) {
+    return new Promise(function (ok, no) {
+      var fr = new FileReader();
+      fr.onload = function () { ok(String(fr.result).split(',')[1] || ''); };
+      fr.onerror = function () { no(new Error('사진 파일을 읽을 수 없어요.')); };
+      fr.readAsDataURL(file);
+    });
+  }
+
+  // 휴대폰 메모리를 아끼려고 화면에는 작은 미리보기만 씁니다. 원본은 그대로 전송됩니다.
+  async function preview(file) {
+    try {
+      var bmp = await createImageBitmap(file);
+      var k = Math.min(1, 600 / Math.max(bmp.width, bmp.height));
+      var c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      bmp.close();
+      var b = await new Promise(function (r) { c.toBlob(r, 'image/jpeg', .8); });
+      return b && URL.createObjectURL(b);
+    } catch (e) { return null; }
+  }
+
+  function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2); }
+
+  function enqueue(t) {
+    t.state = 'busy'; draw(t);
+    queue.push(t); updateStatus(); pump();
+  }
+
+  function pump() {
+    while (running < PARALLEL && queue.length) {
+      running++;
+      send(queue.shift()).finally(function () { running--; pump(); });
+    }
+  }
+
+  async function send(t) {
+    var s = session, extra = '', shown = null;
+    try {
+      shown = await preview(t.file);
+      if (s !== session) return;
+      if (shown && !t.replaceId) { dropPreview(t); t.src = shown; draw(t); }
+      var r = await call('upload', { data: await readBase64(t.file), uploadId: t.uploadId, replaceId: t.replaceId }, 4);
+      if (s !== session) return;
+      if (t.replaceId) { dropPreview(t); t.src = shown; extra = '사진을 바꿨어요.'; }
+      t.id = r.id; t.state = 'done'; t.file = t.replaceId = null;
+    } catch (err) {
+      if (s !== session) return;
+      if (err.code === 'expired') return leave(err.message);
+      extra = err.message;
+      if (t.replaceId) { t.state = 'done'; t.file = t.replaceId = null; extra = '사진을 바꾸지 못했어요. ' + err.message; }
+      else if (err.code === 'network' || err.code === 'server') { t.state = 'failed'; extra = ''; }
+      else { extra = '올리지 못한 파일이 있어요. ' + err.message; tiles.splice(tiles.indexOf(t), 1); t.li.remove(); dropPreview(t); }
+    }
+    if (t.li.isConnected) draw(t);
+    updateStatus(extra);
+  }
+
+  function tooBig(file) { return file.size > MAX_MB * 1024 * 1024; }
+
+  $('add').addEventListener('click', function () { $('files').click(); });
+  $('files').addEventListener('change', function () {
+    var all = Array.from(this.files); this.value = '';
+    var good = all.filter(function (f) { return !tooBig(f) && !/^video\//.test(f.type); });
+    good.forEach(function (f) {
+      var t = { file: f, uploadId: newId(), state: 'busy' };
+      addTile(t, true); queue.push(t);
+    });
+    notice = good.length < all.length
+      ? (all.length - good.length) + '개는 올리지 않았어요. ' + MAX_MB + 'MB 이하의 사진만 올릴 수 있어요.' : '';
+    updateStatus(); pump();
+  });
+
+  /* ---------- 바꾸기 / 삭제 ---------- */
+  function askDelete(on) {
+    $('choices').hidden = on; $('confirm').hidden = !on; $('close').hidden = on;
+    $('ask').textContent = on ? '이 사진을 삭제할까요?' : '이 사진을 어떻게 할까요?';
+  }
+  function openSheet(t) {
+    current = t; askDelete(false);
+    $('big').hidden = !t.src; if (t.src) $('big').src = t.src;
+    $('sheet').showModal();
+  }
+  $('close').addEventListener('click', function () { $('sheet').close(); });
+  $('doDelete').addEventListener('click', function () { askDelete(true); });
+  $('keep').addEventListener('click', function () { askDelete(false); });
+  $('doSwap').addEventListener('click', function () { $('swap').click(); });
+
+  $('swap').addEventListener('change', function () {
+    var f = this.files[0]; this.value = '';
+    $('sheet').close();
+    if (!f || !current) return;
+    if (tooBig(f)) { updateStatus(MAX_MB + 'MB 이하의 사진만 올려 주세요.'); return; }
+    current.file = f; current.replaceId = current.id; current.uploadId = newId();
+    enqueue(current);
+  });
+
+  $('reallyDelete').addEventListener('click', async function () {
+    var t = current, s = session, extra = '사진을 삭제했어요.';
+    $('sheet').close();
+    t.state = 'busy'; draw(t);
+    $('logout').disabled = true; $('status').textContent = '삭제하는 중이에요.';
+    try {
+      await call('remove', { id: t.id });
+    } catch (err) {
+      if (s !== session) return;
+      if (err.code === 'expired') return leave(err.message);
+      // 'not_found'는 이미 지워진 사진입니다.
+      if (err.code !== 'not_found') { t.state = 'done'; draw(t); updateStatus('삭제하지 못했어요. ' + err.message); return; }
+    }
+    if (s !== session) return;
+    tiles.splice(tiles.indexOf(t), 1); t.li.remove(); dropPreview(t);
+    updateStatus(extra);
+  });
+
+  window.addEventListener('beforeunload', function (e) {
+    if (tiles.some(function (t) { return t.state === 'busy'; })) { e.preventDefault(); e.returnValue = ''; }
+  });
+})();
+</script>
+</body>
+</html>
