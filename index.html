@@ -38,13 +38,13 @@
   .tile { position: relative; display: block; width: 100%; aspect-ratio: 1; overflow: hidden; background: var(--wash); color: var(--gray); font-size: 13px; line-height: 1.5; }
   .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .tile.busy img { opacity: .35; }
-  .tile.busy::after { content: ""; position: absolute; inset: 0; margin: auto; width: 26px; height: 26px; border: 2px solid var(--pale); border-top-color: var(--deep); border-radius: 50%; animation: spin 1s linear infinite; }
+  .tile.busy::after, .tile.loading::after { content: ""; position: absolute; inset: 0; margin: auto; width: 26px; height: 26px; border: 2px solid var(--pale); border-top-color: var(--deep); border-radius: 50%; animation: spin 1s linear infinite; }
   .tile .play { position: absolute; left: 8px; bottom: 8px; width: 0; height: 0; border: 8px solid transparent; border-left: 13px solid #fff; border-right: 0; filter: drop-shadow(0 0 3px rgb(0 0 0 / .7)); }
   .tile .pct { position: absolute; left: 0; right: 0; bottom: 6px; color: var(--ink); }
   .tile.failed img { opacity: .2; }
   .tile.failed span { position: relative; color: #b3261e; }
   @keyframes spin { to { transform: rotate(1turn); } }
-  @media (prefers-reduced-motion: reduce) { .tile.busy::after { animation-duration: 4s; } }
+  @media (prefers-reduced-motion: reduce) { .tile.busy::after, .tile.loading::after { animation-duration: 4s; } }
   .text { display: block; min-height: 44px; margin: 24px auto 0; padding: 0 12px; font-size: 14px; color: var(--gray); text-decoration: underline; text-underline-offset: 4px; }
   dialog { width: min(340px, calc(100vw - 40px)); padding: 20px; border: 0; background: #fff; color: var(--ink); }
   dialog::backdrop { background: rgb(43 39 39 / .55); }
@@ -171,7 +171,7 @@
     session++; notice = '';
     $('hello').textContent = name + ' 님의 사진';
     tiles = []; queue = []; $('grid').textContent = '';
-    photos.forEach(function (p) { addTile({ id: p.id, video: p.v, state: 'done' }, false); });
+    photos.forEach(function (p) { addTile({ id: p.id, video: p.v, state: 'done', loading: true }, false); });
     $('login').hidden = true; $('album').hidden = false;
     window.scrollTo(0, 0);
     updateStatus();
@@ -190,17 +190,24 @@
 
   async function loadThumbs(s) {
     var todo = tiles.filter(function (t) { return t.id && !t.src; });
-    for (var i = 0; i < todo.length; i += 12) {
-      var part = todo.slice(i, i + 12);
-      try {
-        var r = await call('thumbs', { ids: part.map(function (t) { return t.id; }) });
+    async function worker() {
+      while (todo.length) {
+        var part = todo.splice(0, 6), thumbs = {};
+        try {
+          thumbs = (await call('thumbs', { ids: part.map(function (t) { return t.id; }) })).thumbs;
+        } catch (err) {
+          if (s !== session) return;
+          if (err.code === 'expired') return leave(err.message);
+        }
         if (s !== session) return;
-        part.forEach(function (t) { if (!t.src && r.thumbs[t.id]) { t.src = r.thumbs[t.id]; draw(t); } });
-      } catch (err) {
-        if (s !== session) return;
-        if (err.code === 'expired') return leave(err.message);
+        part.forEach(function (t) {
+          t.loading = false;
+          if (!t.src && thumbs[t.id]) t.src = thumbs[t.id];
+          draw(t);
+        });
       }
     }
+    worker(); worker();
   }
 
   /* ---------- 사진 칸 ---------- */
@@ -216,16 +223,16 @@
 
   function draw(t) {
     t.btn.textContent = '';
-    t.btn.className = 'tile' + (t.state === 'busy' ? ' busy' : t.state === 'failed' ? ' failed' : '');
+    t.btn.className = 'tile' + (t.state === 'busy' ? ' busy' : t.state === 'failed' ? ' failed' : t.loading && !t.src ? ' loading' : '');
     t.btn.disabled = t.state === 'busy';
     t.btn.setAttribute('aria-label', t.state === 'busy' ? '저장하는 중' : t.state === 'failed' ? '올리지 못한 파일, 다시 시도' : (t.video ? '영상' : '사진') + ' 바꾸기 또는 삭제');
     if (t.src) {
       var img = new Image(); img.alt = ''; img.src = t.src;
       t.btn.appendChild(img);
     }
-    var text = t.state === 'failed' ? '다시 시도' : t.state === 'done' && !t.src ? (t.video ? '저장된 영상' : '저장된 사진') : '';
+    var text = t.state === 'failed' ? '다시 시도' : t.state === 'done' && !t.src && !t.loading ? (t.video ? '저장된 영상' : '저장된 사진') : '';
     if (text) addSpan(t, '', text);
-    if (t.video && t.state === 'done') addSpan(t, 'play', '');
+    if (t.video && t.state === 'done' && !(t.loading && !t.src)) addSpan(t, 'play', '');
     t.pct = t.state === 'busy' ? addSpan(t, 'pct', '') : null;
   }
 
